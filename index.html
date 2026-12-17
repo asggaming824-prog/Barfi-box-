@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="hi-Latn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#16423c">
+<title>Barfi Box</title>
+<meta name="claude:search" content="Barfi Box is a block puzzle game. Drag mithai-coloured pieces onto an 8 by 8 tray and fill rows or columns to clear them. It keeps score and a best score.">
+<style>
+:root{--bg:#e6f3ef;--ink:#16423c;--tray:#bcded4;--cell:#d6ece6;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f2a27;--ink:#e2f5ef;--tray:#1c443e;--cell:#265750}}
+:root[data-theme="dark"]{--bg:#0f2a27;--ink:#e2f5ef;--tray:#1c443e;--cell:#265750}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+main{width:min(92vw,58vh,420px);min-width:260px;margin:auto;padding:12px 0;text-align:center}
+h1{margin:0;font-size:1.8rem}
+#board{display:grid;grid-template-columns:repeat(8,1fr);gap:3px;background:var(--tray);padding:6px;border-radius:12px}
+#board i{aspect-ratio:1;background:var(--cell);border-radius:4px}
+i.on{box-shadow:inset 0 -4px #0003,inset 0 3px #fff6}
+#tray{display:flex;height:120px;margin-top:10px}
+.slot{flex:1;display:flex;align-items:center;justify-content:center;touch-action:none;cursor:grab}
+.p{display:grid;gap:2px;pointer-events:none}
+.p i{width:var(--s);height:var(--s);border-radius:3px}
+#drag{position:fixed;left:0;top:0;pointer-events:none}
+button{font:inherit;padding:10px 20px;border:0;border-radius:8px;background:var(--ink);color:var(--bg);cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+<h1>Barfi Box</h1>
+<p>Score <b id="sc">0</b>, best <b id="bs">0</b></p>
+<div id="board"></div>
+<div id="tray"></div>
+<p id="msg" aria-live="polite">Piece ko kheench kar box mein rakho.</p>
+<button id="new">Naya game</button>
+</main>
+<div id="drag"></div>
+<script>
+const $=id=>document.getElementById(id),N=8;
+const shapes=['1','11','1/1','111','1/1/1','1111','1/1/1/1','11111','11/11','111/111/111','11/10','11/01','10/11','01/11','111/010','010/111','111/100','001/111','110/011','011/110','111/111','11/11/11'];
+const cols=['#f08a24','#d6457a','#5a9e3f','#7a5cc7','#c9a21a'];
+let g,ps,score,best=0,combo,cur=null;
+try{best=+localStorage.getItem('barfi-best')||0}catch(e){}
+const cells=[...Array(64)].map(()=>$('board').appendChild(document.createElement('i')));
+const rnd=a=>a[Math.random()*a.length|0];
+function make(){const r=rnd(shapes).split('/');return{w:r[0].length,h:r.length,c:rnd(cols),b:r.flatMap((s,y)=>[...s].flatMap((v,x)=>v==='1'?[[x,y]]:[]))}}
+const fits=(p,x,y)=>p.b.every(([a,b])=>x+a>=0&&x+a<N&&y+b>=0&&y+b<N&&!g[(y+b)*N+x+a]);
+const canPlace=p=>g.some((_,i)=>fits(p,i%N,i/N|0));
+function el(p,s){const d=document.createElement('div');d.className='p';d.style.cssText=`--s:${s}px;grid-template-columns:repeat(${p.w},${s}px)`;
+for(let y=0;y<p.h;y++)for(let x=0;x<p.w;x++){const i=document.createElement('i');if(p.b.some(([a,b])=>a===x&&b===y)){i.className='on';i.style.background=p.c}d.appendChild(i)}return d}
+function paint(){cells.forEach((c,i)=>{c.style.background=g[i]||'';c.className=g[i]?'on':'';c.style.opacity=1});$('sc').textContent=score;$('bs').textContent=best}
+function tray(){$('tray').replaceChildren(...ps.map((p,k)=>{const s=document.createElement('div');s.className='slot';if(p){const e=el(p,18);if(!canPlace(p))e.style.opacity=.3;s.appendChild(e);s.onpointerdown=ev=>start(ev,k)}return s}))}
+function start(ev,k){if(cur)return;ev.preventDefault();const s=cells[0].offsetWidth;cur={k,p:ps[k],s,id:ev.pointerId,touch:ev.pointerType!=='mouse',at:null};$('drag').replaceChildren(el(cur.p,s));$('drag').firstChild.style.gap='3px';$('tray').children[k].style.opacity=.2;move(ev)}
+function move(ev){if(!cur||ev.pointerId!==cur.id)return;const{p,s}=cur,w=p.w*(s+3),h=p.h*(s+3),left=ev.clientX-w/2,top=ev.clientY-(cur.touch?h+50:h/2);
+$('drag').style.transform=`translate(${left}px,${top}px)`;
+const r=cells[0].getBoundingClientRect(),x=Math.round((left-r.left)/(s+3)),y=Math.round((top-r.top)/(s+3));paint();cur.at=fits(p,x,y)?[x,y]:null;
+if(cur.at)p.b.forEach(([a,b])=>{const c=cells[(y+b)*N+x+a];c.style.background=p.c;c.style.opacity=.5})}
+function end(ev){if(!cur||ev.pointerId!==cur.id)return;const{p,k,at}=cur;cur=null;$('drag').replaceChildren();
+if(at&&ev.type==='pointerup'){p.b.forEach(([a,b])=>g[(at[1]+b)*N+at[0]+a]=p.c);score+=p.b.length;ps[k]=null;clear();if(ps.every(q=>!q))ps=[make(),make(),make()];
+if(score>best){best=score;try{localStorage.setItem('barfi-best',best)}catch(e){}}
+if(!ps.some(q=>q&&canPlace(q)))$('msg').textContent=`Game over! Score ${score}. Naya game dabao.`}
+paint();tray()}
+function clear(){const lines=[];for(let i=0;i<N;i++){lines.push([...Array(N)].map((_,j)=>i*N+j),[...Array(N)].map((_,j)=>j*N+i))}
+const full=lines.filter(l=>l.every(i=>g[i]));if(!full.length){combo=0;$('msg').textContent='Chalte raho!';return}
+combo++;const pts=full.length*full.length*10*combo;score+=pts;full.flat().forEach(i=>g[i]=0);$('msg').textContent=`${full.length} line saaf! +${pts}`+(combo>1?`, combo ×${combo}`:'')}
+function reset(){g=Array(64).fill(0);score=0;combo=0;cur=null;$('drag').replaceChildren();ps=[make(),make(),make()];$('msg').textContent='Piece ko kheench kar box mein rakho.';paint();tray()}
+addEventListener('pointermove',move);addEventListener('pointerup',end);addEventListener('pointercancel',end);
+$('new').onclick=reset;reset();
+</script>
+<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js"));}</script>
+</body>
+</html>
